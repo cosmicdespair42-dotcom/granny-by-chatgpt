@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Granny Horror Game</title>
+<style>
+  body { margin:0; overflow:hidden; background:black; }
+  #ui { position:absolute; top:10px; left:10px; color:white; font-family:monospace; }
+  #center { position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); color:red; font-size:32px; display:none; }
+</style>
+</head>
+<body>
+<div id="ui">Artifacts: <span id="count">0</span>/5</div>
+<div id="center"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+<script>
+// === SCENE & CAMERA ===
+const scene = new THREE.Scene();
+scene.fog = new THREE.Fog(0x000000, 10, 50);
+
+const camera = new THREE.PerspectiveCamera(75, innerWidth/innerHeight, 0.1, 100);
+camera.position.set(0,1.6,5);
+
+// === RENDERER ===
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(innerWidth,innerHeight);
+document.body.appendChild(renderer.domElement);
+
+// === LIGHT ===
+scene.add(new THREE.AmbientLight(0x444444));
+const flashlight = new THREE.SpotLight(0xffffff,1.5,20,Math.PI/6);
+flashlight.target.position.set(0,0,-1);
+camera.add(flashlight);
+camera.add(flashlight.target);
+scene.add(camera);
+
+// === TEXTURES ===
+const loader = new THREE.TextureLoader();
+const wallTex = loader.load("https://threejs.org/examples/textures/brick_diffuse.jpg");
+wallTex.wrapS = wallTex.wrapT = THREE.RepeatWrapping;
+wallTex.repeat.set(2,2);
+
+const floorTex = loader.load("https://threejs.org/examples/textures/hardwood2_diffuse.jpg");
+floorTex.wrapS = floorTex.wrapT = THREE.RepeatWrapping;
+floorTex.repeat.set(4,4);
+
+// === HOUSE ===
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(30,30), new THREE.MeshStandardMaterial({map:floorTex}));
+floor.rotation.x = -Math.PI/2;
+scene.add(floor);
+
+function wall(x,z,w,d){
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w,4,d), new THREE.MeshStandardMaterial({map:wallTex}));
+  m.position.set(x,2,z);
+  scene.add(m);
+}
+
+// Outer walls
+wall(0,-15,30,1);
+wall(0,15,30,1);
+wall(-15,0,1,30);
+wall(15,0,1,30);
+
+// Inner walls (rooms)
+wall(0,0,1,20);
+wall(-7,7,10,1);
+wall(7,7,10,1);
+wall(-7,-7,10,1);
+wall(7,-7,10,1);
+
+// === ARTIFACTS ===
+const artifactPositions = [
+  [-10,-10],
+  [10,-10],
+  [-10,10],
+  [10,10],
+  [0,0]
+];
+let artifacts = [];
+let collected = 0;
+const counter = document.getElementById("count");
+
+artifactPositions.forEach(p=>{
+  const a = new THREE.Mesh(new THREE.IcosahedronGeometry(0.3), new THREE.MeshStandardMaterial({color:0x00ffff, emissive:0x006666}));
+  a.position.set(p[0],0.6,p[1]);
+  scene.add(a);
+  artifacts.push(a);
+});
+
+// === GRANNY ===
+const granny = new THREE.Mesh(new THREE.CapsuleGeometry(0.4,1.2), new THREE.MeshStandardMaterial({color:0xaaaaaa}));
+granny.position.set(-12,1,12);
+scene.add(granny);
+
+// === CONTROLS ===
+let keys = {};
+document.addEventListener("keydown",e=>keys[e.code]=true);
+document.addEventListener("keyup",e=>keys[e.code]=false);
+document.body.onclick = ()=>document.body.requestPointerLock();
+document.addEventListener("mousemove", e=>{
+  if(document.pointerLockElement){
+    camera.rotation.y -= e.movementX*0.002;
+    camera.rotation.x -= e.movementY*0.002;
+    camera.rotation.x = Math.max(-1.4, Math.min(1.4, camera.rotation.x));
+  }
+});
+
+// === GAME STATE ===
+let alive = true;
+let win = false;
+const msg = document.getElementById("center");
+
+// === ANIMATION LOOP ===
+function animate(){
+  requestAnimationFrame(animate);
+  if(!alive || win) return;
+
+  // Player movement
+  const speed = 0.07;
+  if(keys.KeyW) camera.translateZ(-speed);
+  if(keys.KeyS) camera.translateZ(speed);
+  if(keys.KeyA) camera.translateX(-speed);
+  if(keys.KeyD) camera.translateX(speed);
+
+  // Artifact collection
+  artifacts = artifacts.filter(a=>{
+    if(a.position.distanceTo(camera.position)<1.2){
+      scene.remove(a);
+      collected++;
+      counter.textContent = collected;
+      return false;
+    }
+    a.rotation.y += 0.02;
+    return true;
+  });
+
+  // Win condition
+  if(collected===5){
+    win=true;
+    msg.style.display="block";
+    msg.style.color="lime";
+    msg.textContent="YOU WIN! Granny is gone!";
+  }
+
+  // Granny AI (slow)
+  if(granny && !win){
+    const dir = camera.position.clone().sub(granny.position);
+    dir.y = 0;
+    dir.normalize();
+    granny.position.add(dir.multiplyScalar(0.015)); // slower speed
+    granny.lookAt(camera.position);
+
+    // Lose condition
+    if(granny.position.distanceTo(camera.position)<1){
+      alive=false;
+      msg.style.display="block";
+      msg.style.color="red";
+      msg.textContent="GRANNY GOT YOU!";
+    }
+  }
+
+  renderer.render(scene,camera);
+}
+animate();
+
+// === RESIZE ===
+window.addEventListener("resize", ()=>{
+  camera.aspect = innerWidth/innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth,innerHeight);
+});
+</script>
+</body>
+</html>
